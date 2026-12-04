@@ -314,6 +314,10 @@ class _TransferDashboardState extends State<TransferDashboard> {
 
   Future<void> _verify(Peer peer) async {
     if (c.busy) return;
+    if (c.isRememberedPeer(peer)) {
+      c.select(peer);
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -853,8 +857,10 @@ class _TransferDashboardState extends State<TransferDashboard> {
                           ),
                         ],
                       ),
-                      if (!selected ||
-                          c.connectionState != PeerConnectionState.online) ...[
+                      if ((!selected && !c.isRememberedPeer(peer)) ||
+                          (selected &&
+                              c.connectionState !=
+                                  PeerConnectionState.online)) ...[
                         const SizedBox(height: 4),
                         Text(
                           selected ? _connectionText : context.l10n.unverified,
