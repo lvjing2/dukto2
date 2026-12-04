@@ -246,6 +246,49 @@ void main() {
     },
   );
 
+  test('rediscovery updates the remembered address across restarts', () async {
+    final server = await start();
+    final peer = server.localPeer;
+    final cache = File('${root.path}/${randomId()}/known-peers.json');
+    await cache.parent.create();
+    await cache.writeAsString(
+      jsonEncode([
+        {...peer.toJson(), 'host': '127.0.0.2'},
+      ]),
+    );
+    final local = Peer(
+      id: other.id,
+      name: 'Local',
+      host: '127.0.0.1',
+      port: 1,
+      fingerprint: other.fingerprint,
+    );
+    PeerDiscovery makeDiscovery() => PeerDiscovery(
+      local,
+      knownPeersFile: cache,
+      useMulticast: false,
+      subnetFallback: false,
+      port: 0,
+    );
+
+    final first = makeDiscovery();
+    addTearDown(first.close);
+    await first.start();
+    await first.confirmEndpoint('127.0.0.1', server.port);
+    expect(first.isRemembered(first.peers.single), isTrue);
+    await first.close();
+
+    final next = makeDiscovery();
+    addTearDown(next.close);
+    final found = next.changes.firstWhere((peers) => peers.isNotEmpty);
+    await next.start();
+    final reconnected = (await found.timeout(
+      const Duration(seconds: 5),
+    )).single;
+    expect(reconnected.host, '127.0.0.1');
+    expect(next.isRemembered(reconnected), isTrue);
+  });
+
   test(
     'confirmed endpoints receive online and graceful offline announcements',
     () async {

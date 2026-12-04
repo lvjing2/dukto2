@@ -995,6 +995,8 @@ class Dukto2Controller extends ChangeNotifier {
     select(peer);
   }
 
+  bool isRememberedPeer(Peer peer) => discovery?.isRemembered(peer) ?? false;
+
   void select(Peer peer) {
     if (busy) return;
     if (selected?.id != peer.id || selected?.fingerprint != peer.fingerprint) {
