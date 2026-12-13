@@ -276,8 +276,11 @@ class PeerDiscovery {
     await _confirm(host, port);
   }
 
-  /// Remember an endpoint after code comparison, without granting future sends
-  /// or receiver consent. A reused IP must still match this identity.
+  /// Match a freshly probed peer against a previously verified identity.
+  bool isRemembered(Peer peer) => _knownPeers[peer.fingerprint]?.id == peer.id;
+
+  /// Remember a peer after code comparison or a verified QR connection.
+  /// A reused IP must still match this identity. Receipt consent is separate.
   Future<void> rememberPeer(Peer peer) async {
     if (_closed ||
         InternetAddress.tryParse(peer.host)?.type != InternetAddressType.IPv4 ||
@@ -290,8 +293,13 @@ class PeerDiscovery {
     while (_knownPeers.length > 32) {
       _knownPeers.remove(_knownPeers.keys.first);
     }
+    final write = _saveKnownPeers();
     await _confirm(peer.host, peer.port, expected: peer);
     announce();
+    await write;
+  }
+
+  Future<void> _saveKnownPeers() async {
     final file = knownPeersFile;
     if (file == null) return;
     final data = jsonEncode([
@@ -404,6 +412,13 @@ class PeerDiscovery {
         _preferred(previous.host) &&
         !_preferred(peer.host)) {
       return;
+    }
+    final known = _knownPeers[peer.fingerprint];
+    if (known != null &&
+        known.id == peer.id &&
+        (known.host != peer.host || known.port != peer.port)) {
+      _knownPeers[peer.fingerprint] = peer;
+      unawaited(_saveKnownPeers());
     }
     _peers[peer.fingerprint] = peer;
     _expiry.remove(peer.fingerprint)?.cancel();
